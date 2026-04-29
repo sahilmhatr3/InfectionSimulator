@@ -1,168 +1,130 @@
-Here are the complete instructions to paste into Cursor:
+## Infection Simulator (Audience Picker) — Product Instructions
 
-***
-
-## Project Setup Instructions for Cursor
-
-### What You're Building
-A real-time private audience picker app. A host creates a room, students join via QR code/link, and the host assigns X random people as "Infected" — each student privately sees their own result instantly. Rooms are resettable and support ~150 simultaneous users.
-
-***
+### What This Is
+A real-time audience picker: a host creates a room, participants join via QR or link, and the host randomly assigns **X** people as "infected." Each participant sees only their own outcome. The app targets roughly **~150** concurrent users in one room.
 
 ### Tech Stack
-- **Frontend:** Vanilla HTML/CSS/JS (no framework needed)
-- **Backend/Realtime:** Supabase (Realtime subscriptions + database)
-- **Hosting:** Vercel
-- **No build step required**
+- **Frontend:** Vanilla HTML/CSS/JS (no build step)
+- **Data + realtime:** Supabase (PostgreSQL + Realtime)
+- **Hosting:** Static host (e.g. Vercel). The app is **not** hosted *on* Supabase; Supabase hosts the database and realtime only.
 
-***
-
-### File Structure
+### File Structure (current)
 ```
-audience-picker/
-├── index.html         ← Host dashboard
-├── join.html          ← Student view (what they see after scanning)
-├── style.css          ← Shared styles
-├── host.js            ← Host logic
-├── join.js            ← Student logic
-└── supabase.js        ← Supabase client config (shared)
+InfectionSimulator/
+├── index.html      ← Single page: student join + student states + host controls (after login)
+├── host.js         ← All client logic (student + host)
+├── style.css       ← Shared styles (mobile-first, disease-spread theme)
+├── supabase.js     ← Supabase URL + anon key; exposes window.supabaseClient
+├── schema_update.sql   ← Optional migration snippet if DB was created from older schema
+├── instructions.txt    ← This file
+└── README.md           ← Setup and deploy summary
 ```
 
-***
+There is **no** separate `join.html` / `join.js`. Everyone loads `index.html`.
 
-### Supabase Setup (Do This First)
+---
 
-1. Go to [supabase.com](https://supabase.com) and create a free account
-2. Create a new project (name it `audience-picker`)
-3. Go to **SQL Editor** and run this schema:
+### Supabase Setup
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, run the schema below (once). If tables already exist from an older version, add `student_name` via `schema_update.sql` or the column line in the participants table.
 
 ```sql
--- Rooms table
-create table rooms (
+-- Rooms
+create table if not exists rooms (
   id uuid default gen_random_uuid() primary key,
   code text unique not null,
   host_id text not null,
   infect_count int not null default 5,
-  state text not null default 'waiting', -- 'waiting' | 'revealed' | 'reset'
+  state text not null default 'waiting',
   created_at timestamptz default now()
 );
 
--- Participants table
-create table participants (
+-- Participants
+create table if not exists participants (
   id uuid default gen_random_uuid() primary key,
   room_code text not null references rooms(code) on delete cascade,
   student_id text not null,
-  status text not null default 'waiting', -- 'waiting' | 'infected' | 'uninfected'
+  student_name text,
+  status text not null default 'waiting',
   joined_at timestamptz default now(),
   unique(room_code, student_id)
 );
 
--- Enable Realtime on both tables
+-- Realtime (ignore errors if already added)
 alter publication supabase_realtime add table rooms;
 alter publication supabase_realtime add table participants;
 ```
 
-4. Go to **Project Settings → API** and copy:
-   - `Project URL`
-   - `anon public key`
+3. **RLS** — enable and policies (demo-friendly; tighten for production):
 
-***
-
-### App Behavior to Implement
-
-#### `supabase.js`
-- Initialize Supabase client with your URL and anon key
-- Export the client as `supabaseClient`
-
-#### `index.html` + `host.js` — Host Dashboard
-- Input to set **room code** (auto-generate a random 6-char code, but let host edit it)
-- Input to set **number of infected (X)**
-- **"Create Room"** button → inserts a row into `rooms` table, resets any existing room with same code
-- **Live counter** showing how many students have joined (subscribe to `participants` table changes for this room)
-- **"Infect Now"** button (disabled until room is created):
-  - Fetches all participant `student_id`s for the room
-  - Randomly selects X of them
-  - Updates each participant's `status` to `'infected'` or `'uninfected'`
-  - Updates `rooms.state` to `'revealed'`
-- **"Reset Room"** button:
-  - Deletes all rows in `participants` for this room
-  - Sets `rooms.state` back to `'waiting'`
-  - Students' screens return to the waiting state automatically
-- Show the **join URL** and a **QR code** (use the free `qrcode.js` CDN library) once the room is created
-  - Join URL format: `https://yoursite.vercel.app/join.html?room=ROOMCODE`
-
-#### `join.html` + `join.js` — Student View
-- On load, read `?room=ROOMCODE` from the URL
-- Generate a random `student_id` and store it in `sessionStorage`
-- Insert a row into `participants` with `status = 'waiting'`
-- Show a **"Waiting for host..."** screen with the room code visible
-- Subscribe to **their own row** in `participants` via Supabase Realtime
-- When `status` changes:
-  - `'infected'` → show **"YOU ARE INFECTED"** screen (red/dramatic styling)
-  - `'uninfected'` → show **"You are not infected"** screen (calm/neutral styling)
-- Subscribe to the `rooms` row — if `state` resets to `'waiting'`, return to the waiting screen automatically
-
-#### `style.css`
-- Mobile-first, clean design
-- Three distinct screen states for students:
-  - **Waiting:** neutral, pulse animation, "Waiting for host..."
-  - **Infected:** bold red, alarming, full screen takeover
-  - **Not Infected:** calm green or neutral, reassuring message
-- Host dashboard should be clean and functional, not shown to students
-
-***
-
-### Hosting on Vercel
-
-1. Push the folder to a GitHub repo
-2. Go to [vercel.com](https://vercel.com) → New Project → import the repo
-3. No build settings needed — it's static HTML
-4. Deploy → copy the URL
-5. Go to Supabase **Authentication → URL Configuration** and add your Vercel URL to the allowed list
-
-***
-
-### Environment Variables (Important)
-Do **not** hardcode your Supabase URL and anon key directly in `supabase.js` if the repo is public. Instead:
-- Add them as **Vercel Environment Variables** (`SUPABASE_URL`, `SUPABASE_ANON_KEY`)
-- Or since this is a static site with no build step, it's acceptable to paste them directly — the **anon key is safe to expose** (it's public by design in Supabase), just enable **Row Level Security (RLS)** in Supabase
-
-***
-
-### RLS Policies (Paste into SQL Editor)
 ```sql
--- Allow anyone to read/insert rooms
 alter table rooms enable row level security;
+alter table participants enable row level security;
+
 create policy "anyone can read rooms" on rooms for select using (true);
 create policy "anyone can insert rooms" on rooms for insert with check (true);
 create policy "anyone can update rooms" on rooms for update using (true);
+create policy "anyone can delete rooms" on rooms for delete using (true);
 
--- Allow anyone to read/insert/update participants
-alter table participants enable row level security;
 create policy "anyone can read participants" on participants for select using (true);
 create policy "anyone can insert participants" on participants for insert with check (true);
 create policy "anyone can update participants" on participants for update using (true);
 create policy "anyone can delete participants" on participants for delete using (true);
 ```
 
-***
+4. **API keys:** Project Settings → API → copy URL and **anon** key into `supabase.js`.
 
-### QR Code Library (CDN — no install)
-```html
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-```
-Usage:
-```js
-new QRCode(document.getElementById("qrcode"), {
-  text: joinUrl,
-  width: 200,
-  height: 200
-});
-```
+---
 
-***
+### Room Codes
+- **4 characters**, letters and numbers only (A–Z, 0–9). Stored and compared in **uppercase** (case-insensitive for users).
 
-### Prompt to Give Cursor AI
-Once files are created, you can tell Cursor:
+---
 
-> "Build this project exactly per the instructions in this folder. Use the Supabase JS CDN client (`https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2`). No frameworks, no build tools. Mobile-first CSS. Three student screen states: waiting (neutral pulse), infected (red dramatic fullscreen), not infected (calm green). Host page shows live join count, QR code, and three buttons: Create Room, Infect Now, Reset Room."
+### Student Flow (`index.html` — default view)
+- Enter **name** and **room code**, then **Join Room**.
+- After join: name and room fields are hidden; **Leave Room** appears. Changing name/code requires leaving first.
+- Optional: open `index.html?room=ABCD` to prefill the room code.
+- **student_id** is generated once per browser session per room (sessionStorage).
+- States: **Waiting** → **Infected** or **Not infected** based on `participants.status`; if `rooms.state` returns to `waiting`, UI returns to waiting.
+
+---
+
+### Host Flow
+- **Host Login** (top right): password is **`hostlogin`** (client-side demo only; not secure for untrusted audiences).
+- While logged in as host, student join UI is hidden.
+- **Room code** (4 chars) and **number infected (X)**. Auto-generated code on load; host may edit.
+- **Create Room:** inserts `rooms`, clears any existing room with the same code and its participants. After the **first** successful create in the session, a **second** click shows a confirm dialog: room already exists; proceeding **resets and removes everyone** for that creation path.
+- **Join URL + QR:** same origin as deploy, e.g. `https://your-site.vercel.app/?room=ABCD` or `/index.html?room=ABCD` depending on how the host is routed.
+- **Live join count** and **participant list** (names) via Realtime + queries.
+- **Infect Now:** picks up to `min(X, participant count)` participants at random, sets `infected` / `uninfected`, sets `rooms.state` to `revealed`. Does **not** show the infected names list yet.
+- **Reveal Infected:** host-only step; loads and displays names of participants with `status = 'infected'`.
+- Under QR: **Reset Infection** (confirm) — all participants stay in room but statuses go back to `waiting`; room state `waiting`. **Reset Room** (confirm) — deletes all participants for the room, room state `waiting`, clears results.
+
+If **X** is greater than the number of participants, **everyone** is treated as infected (cap is participant count).
+
+---
+
+### CDN Dependencies (in `index.html`)
+- `@supabase/supabase-js@2` (jsDelivr)
+- `qrcodejs` (cdnjs) for QR generation
+
+---
+
+### Hosting Checklist
+1. Push repo to GitHub (or similar).
+2. Vercel → New Project → import; **no** framework build; output is static files from `InfectionSimulator/` (or repo root if only this app).
+3. Add production URL in Supabase **Authentication → URL Configuration** if you use Supabase Auth features (optional for this MVP).
+4. Smoke-test: two browsers — host create / student join / infect / reveal / resets.
+
+---
+
+### Security Notes (MVP)
+- Anon key in frontend is normal; protect data with **RLS** and least-privilege policies before any sensitive use.
+- Host password in JS is **not** real authentication; anyone can read source. For production, use Supabase Auth, Edge Functions, or a small backend for privileged actions.
+
+---
+
+### Cursor Prompt (maintenance)
+When changing behavior, keep this repo aligned: single-page `index.html` + `host.js`, Supabase Realtime on `rooms` and `participants`, 4-char room codes, host reveal step after infect, confirmed create-room overwrite and reset actions.

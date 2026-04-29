@@ -46,6 +46,7 @@ let currentStudentState = "none";
 let hasAssignedInfection = false;
 let studentJoined = false;
 let joinedStudentName = "";
+let roomAlreadyCreatedOnce = false;
 
 function randomRoomCode() {
   return Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -235,6 +236,16 @@ async function createRoom() {
     return;
   }
 
+  if (roomAlreadyCreatedOnce) {
+    const proceed = window.confirm(
+      "This room is already created. Clicking Create Room again will reset the room and remove everyone who joined. Do you want to continue?"
+    );
+    if (!proceed) {
+      loginStatus.textContent = "Create room cancelled.";
+      return;
+    }
+  }
+
   roomCodeInput.value = normalizedCode;
   currentRoomCode = normalizedCode;
 
@@ -270,6 +281,7 @@ async function createRoom() {
 
   subscribeForHostRoom(currentRoomCode);
   await loadParticipants();
+  roomAlreadyCreatedOnce = true;
 }
 
 async function infectNow() {
