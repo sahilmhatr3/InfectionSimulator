@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Audience Picker</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  </head>
+  <body>
+    <main class="app">
+      <header class="host-header">
+        <h1>Audience Picker</h1>
+        <div id="loginArea">
+          <button id="showLoginBtn" class="secondary-btn host-login-btn">Host Login</button>
+          <form id="loginForm" class="hidden login-form">
+            <input
+              id="hostPassword"
+              type="password"
+              placeholder="Enter password"
+              autocomplete="off"
+            />
+            <button type="submit" class="primary-btn">Sign In</button>
+          </form>
+          <p id="loginStatus" class="status-text"></p>
+        </div>
+      </header>
+
+      <section id="studentJoinSection" class="card">
+        <h2>Join Room</h2>
+        <form id="studentJoinForm" class="grid">
+          <label>
+            Your name
+            <input id="studentNameInput" type="text" maxlength="60" required />
+          </label>
+          <label>
+            Room code
+            <input id="studentRoomCodeInput" maxlength="4" required />
+          </label>
+          <button type="submit" class="primary-btn">Join Room</button>
+        </form>
+        <div id="joinedControls" class="hidden">
+          <p id="joinedSummary" class="status-text"></p>
+          <button id="leaveRoomBtn" class="secondary-btn">Leave Room</button>
+        </div>
+        <p id="studentStatus" class="status-text"></p>
+      </section>
+
+      <section id="waitingState" class="card state-card waiting hidden">
+        <h2>Waiting for host...</h2>
+        <p id="studentRoomDisplay"></p>
+        <div class="pulse-dot"></div>
+      </section>
+
+      <section id="infectedState" class="state-card infected hidden">
+        <h1>YOU ARE INFECTED</h1>
+      </section>
+
+      <section id="safeState" class="card state-card safe hidden">
+        <h2>You are not infected</h2>
+      </section>
+
+      <section id="hostDashboard" class="card hidden">
+        <h2>Room Controls</h2>
+        <div class="grid">
+          <label>
+            Room code
+            <input id="roomCodeInput" maxlength="4" />
+          </label>
+          <label>
+            Number of infected
+            <input id="infectCountInput" type="number" min="0" value="5" />
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="createRoomBtn" class="primary-btn">Create Room</button>
+          <button id="infectBtn" class="danger-btn" disabled>Infect Now</button>
+          <button id="revealBtn" class="secondary-btn" disabled>Reveal Infected</button>
+        </div>
+
+        <p>Joined: <strong id="joinedCount">0</strong></p>
+        <p>
+          Join URL:
+          <a id="joinUrlLink" href="#" target="_blank" rel="noopener noreferrer">-</a>
+        </p>
+        <div id="qrcode" class="qr-box"></div>
+        <div class="qr-actions">
+          <button id="resetInfectionBtn" class="secondary-btn" disabled>Reset Infection</button>
+          <button id="resetBtn" class="danger-btn" disabled>Reset Room</button>
+        </div>
+      </section>
+
+      <section id="participantsSection" class="card hidden">
+        <h2>Participants</h2>
+        <ul id="participantsList" class="name-list"></ul>
+      </section>
+
+      <section id="resultsSection" class="card hidden">
+        <h2>Infected Results</h2>
+        <ul id="infectedList" class="name-list"></ul>
+      </section>
+    </main>
+
+    <script src="supabase.js"></script>
+    <script src="host.js"></script>
+  </body>
+</html>
